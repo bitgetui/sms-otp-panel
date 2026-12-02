@@ -92,6 +92,10 @@
       <button class="ghost" id="btnRefresh">↻ Refresh</button>
     </div>
     <div id="balMsg" class="muted" style="margin-top:6px"></div>
+    <div style="margin-top:10px">
+      <button class="green" style="width:100%" onclick="window.open('https://smscode.gg/deposit','_blank')">💰 টাকা যোগ করুন / Top Up</button>
+      <div class="muted" style="margin-top:4px;font-size:12px">QRIS / DANA / ShopeePay / USDT — 2% ফি · সর্বনিম্ন $0.50 (ক্রিপ্টোতে সর্বনিম্ন 1 USDT)</div>
+    </div>
   </div>
 
   <!-- Active order -->
@@ -132,12 +136,14 @@
       <button id="polBest" class="on">★ Best success</button>
       <button id="polCheap">Cheapest</button>
     </div>
-    <div class="note">⚠️ সস্তা সিমে অনেক সময় OTP আসেই না। <b>Best success</b> দিলে কোড পাওয়ার সম্ভাবনা বেশি — দাম একটু বেশি হলেও।</div>
+    <div class="note">⚠️ সস্তা সিমে অনেক সময় OTP আসেই না। <b>Best success</b> দিলে কোড পাওয়ার সম্ভাবনা বেশি — দাম একটু বেশি হলেও। লিস্টে stock দেখালেও provider-এর কাছে নম্বর নাও থাকতে পারে — তখন আসল কারণসহ জানাবে।</div>
   </div>
 
   <!-- Products -->
   <div class="card">
     <label>চালু SIM — দাম কম থেকে বেশি / Active SIMs, cheapest first</label>
+    <div id="buyMsg" style="margin:6px 0"></div>
+    <button id="buyRetry" class="hidden" style="width:100%;margin-bottom:8px">🔄 Best SIM দিয়ে কিনুন (দাম একটু বেশি হতে পারে)</button>
     <div id="prodList"><div class="muted">লোড হচ্ছে…</div></div>
   </div>
 
@@ -166,11 +172,14 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 
 async function api(path, opts) {
   const r = await fetch("/api" + path, opts);
-  const j = await r.json().catch(() => ({}));
+  const text = await r.text();
+  let j = {};
+  try { j = JSON.parse(text); } catch (e) { /* plain-text error body */ }
   if (!r.ok || j.success === false) {
-    const e = new Error((j.error && j.error.message) || j.message || ("HTTP " + r.status));
-    e.status = r.status; e.body = j;
-    throw e;
+    const msg = (j.error && (j.error.message || j.error.code)) || j.message || text || ("HTTP " + r.status);
+    const err = new Error(msg);
+    err.status = r.status; err.body = j; err.code = j.error && j.error.code;
+    throw err;
   }
   return j;
 }
@@ -230,7 +239,7 @@ async function loadProducts() {
           <div class="pmeta">${Number(p.available).toLocaleString("en-US")} টা available · ${esc(p.operator_name || "any operator")}</div>
         </div>
         <div class="pprice">${fmtUsd(p.price.amount)}<small>${fmtRp(p.price.canonical_amount ?? (Number(p.price.amount) * fxRate))}</small></div>
-        <button class="small" data-buy="${p.catalog_product_id}" data-price="${p.price.canonical_amount ?? Math.round(Number(p.price.amount) * fxRate)}">কিনুন</button>
+        <button class="small" data-buy="${p.catalog_product_id}" data-priceusd="${p.price.amount}">কিনুন</button>
       </div>`).join("");
     document.querySelectorAll("[data-buy]").forEach(btn =>
       btn.addEventListener("click", () => buy(btn)));
@@ -239,30 +248,72 @@ async function loadProducts() {
   }
 }
 
+let lastBuy = null; // {catalogId, priceUsd} — kept when a buy fails for retry
+
+async function createOrder(catalogId, pol, maxPriceUsd) {
+  // v2 quirk: max_price must be a USD *string* ("0.1580"), NOT a number.
+  // A number gives HTTP 422 "invalid type: integer, expected a string".
+  const body = { catalog_product_id: Number(catalogId), policy: pol, quantity: 1 };
+  if (maxPriceUsd) body.max_price = String(maxPriceUsd);
+  return api("/orders/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify(body)
+  });
+}
+
+async function onOrderCreated(j) {
+  const o = j.data.orders ? j.data.orders[0] : j.data;
+  activeOrderId = o.id;
+  await loadBalance();
+  await refreshActive();
+  await loadHistory();
+}
+
+function hideBuyRetry() {
+  $("buyRetry").classList.add("hidden");
+  $("buyMsg").textContent = "";
+  lastBuy = null;
+}
+
 async function buy(btn) {
   if (buying) return;
   buying = true;
   const orig = btn.textContent; btn.textContent = "…"; btn.disabled = true;
+  hideBuyRetry();
   try {
-    const j = await api("/orders/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-      body: JSON.stringify({
-        catalog_product_id: Number(btn.dataset.buy),
-        policy: policy,
-        max_price: Number(btn.dataset.price),
-        quantity: 1
-      })
-    });
-    const o = j.data;
-    activeOrderId = o.id;
-    await loadBalance();
-    await refreshActive();
-    await loadHistory();
+    const j = await createOrder(btn.dataset.buy, policy, btn.dataset.priceusd);
+    await onOrderCreated(j);
   } catch (e) {
-    alert("কেনা যায়নি: " + e.message);
+    if (e.code === "NO_OFFER_AVAILABLE" || e.code === "PROVIDER_ERROR") {
+      // Catalog stock can be stale (provider really has no numbers).
+      // Offer one retry with best_success and no price cap — it picks a
+      // working provider, price may be a bit higher, shown on the order card.
+      lastBuy = { catalogId: btn.dataset.buy, priceUsd: btn.dataset.priceusd };
+      $("buyMsg").innerHTML = "⚠️ " + esc(e.message) + "<br>এই দামে ভালো SIM পাওয়া যায়নি। Best SIM কিনলে OTP আসার সম্ভাবনা বেশি — দাম একটু বেশি হতে পারে।";
+      $("buyMsg").className = "err";
+      $("buyRetry").classList.remove("hidden");
+    } else {
+      alert("কেনা যায়নি: " + e.message);
+    }
   } finally {
     buying = false; btn.textContent = orig; btn.disabled = false;
+  }
+}
+
+async function buyRetryBest() {
+  if (buying || !lastBuy) return;
+  buying = true;
+  const b = $("buyRetry"); b.textContent = "…"; b.disabled = true;
+  try {
+    const j = await createOrder(lastBuy.catalogId, "best_success", null);
+    await onOrderCreated(j);
+    hideBuyRetry();
+  } catch (e) {
+    $("buyMsg").textContent = "কেনা যায়নি: " + e.message;
+    $("buyMsg").className = "err";
+  } finally {
+    buying = false; b.textContent = "🔄 Best SIM দিয়ে কিনুন (দাম একটু বেশি হতে পারে)"; b.disabled = false;
   }
 }
 
@@ -347,6 +398,7 @@ function copyText(t, btn, label) {
 }
 
 $("btnRefresh").addEventListener("click", () => { loadBalance(); loadHistory(); });
+$("buyRetry").addEventListener("click", buyRetryBest);
 $("selService").addEventListener("change", e => { serviceId = Number(e.target.value); loadProducts(); });
 $("selCountry").addEventListener("change", e => { countryId = Number(e.target.value); loadProducts(); });
 $("polBest").addEventListener("click", () => { policy = "best_success"; $("polBest").classList.add("on"); $("polCheap").classList.remove("on"); });
