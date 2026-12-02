@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: sms-otp-panel
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: python server.py
+    envVars:
+      - key: SMSCODE_API_TOKEN
+        sync: false
