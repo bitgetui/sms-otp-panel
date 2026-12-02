@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SMS OTP Panel</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #0b0f1a; color: #f2f4f8; min-height: 100vh;
+    background-image: radial-gradient(600px 300px at 80% -5%, rgba(88,101,242,.35), transparent 60%),
+                      radial-gradient(500px 260px at 0% 10%, rgba(0,200,150,.18), transparent 60%);
+  }
+  .wrap { max-width: 560px; margin: 0 auto; padding: 16px 14px 40px; }
+  h1 { font-size: 22px; margin: 6px 2px 2px; }
+  .sub { color: #9aa5b8; font-size: 13px; margin: 0 2px 14px; }
+  .card {
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10);
+    border-radius: 18px; padding: 14px; margin-bottom: 12px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.25);
+  }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; }
+  .bal-big { font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+  .bal-sub { color: #9aa5b8; font-size: 13px; margin-top: 2px; }
+  button {
+    font: inherit; border: none; border-radius: 12px; padding: 10px 14px;
+    background: #2b6cff; color: #fff; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .45; cursor: default; }
+  button.ghost { background: rgba(255,255,255,.10); color: #f2f4f8; }
+  button.danger { background: rgba(255,80,80,.18); color: #ff8a8a; border: 1px solid rgba(255,80,80,.35); }
+  button.green { background: #16a34a; }
+  button.small { padding: 7px 11px; font-size: 13px; border-radius: 10px; }
+  select, input {
+    width: 100%; font: inherit; color: #f2f4f8; background: rgba(255,255,255,.08);
+    border: 1px solid rgba(255,255,255,.14); border-radius: 12px; padding: 11px 12px;
+  }
+  select option { color: #111; }
+  label { display: block; font-size: 12px; color: #9aa5b8; margin: 0 0 5px 2px; }
+  .field { margin-bottom: 10px; }
+  .seg { display: flex; background: rgba(255,255,255,.08); border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg button { flex: 1; background: transparent; color: #c6cedd; padding: 9px 6px; font-size: 14px; }
+  .seg button.on { background: #2b6cff; color: #fff; }
+  .note { font-size: 12.5px; color: #f0b429; background: rgba(240,180,41,.10);
+    border: 1px solid rgba(240,180,41,.25); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
+  .prod { display: flex; align-items: center; gap: 10px; padding: 11px 4px;
+    border-bottom: 1px solid rgba(255,255,255,.07); }
+  .prod:last-child { border-bottom: none; }
+  .pname { font-weight: 700; font-size: 14.5px; }
+  .pmeta { color: #9aa5b8; font-size: 12.5px; margin-top: 2px; }
+  .pprice { font-weight: 800; font-size: 15px; white-space: nowrap; text-align: right; }
+  .pprice small { display: block; color: #9aa5b8; font-weight: 400; font-size: 12px; }
+  .badge { display: inline-block; font-size: 10.5px; font-weight: 800; color: #0b0f1a;
+    background: #4ade80; border-radius: 999px; padding: 2px 7px; margin-left: 6px; vertical-align: 1px; }
+  .bignum { font-size: 30px; font-weight: 800; letter-spacing: 2px; text-align: center; margin: 6px 0; }
+  .otp-big { font-size: 44px; font-weight: 800; letter-spacing: 6px; text-align: center; margin: 4px 0; color: #4ade80; }
+  .center { text-align: center; }
+  .muted { color: #9aa5b8; font-size: 13px; }
+  .timer { font-size: 15px; font-weight: 700; color: #f0b429; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 9px; }
+  .c-ACTIVE { background: rgba(74,222,128,.18); color: #4ade80; }
+  .c-OTP_RECEIVED { background: rgba(96,165,250,.20); color: #7fb3ff; }
+  .c-COMPLETED { background: rgba(74,222,128,.18); color: #4ade80; }
+  .c-CANCELED { background: rgba(255,255,255,.10); color: #c6cedd; }
+  .c-EXPIRED { background: rgba(248,113,113,.18); color: #f87171; }
+  .hist { padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13.5px; }
+  .hist:last-child { border-bottom: none; }
+  .hist .hmeta { color: #9aa5b8; font-size: 12px; margin-top: 2px; }
+  .err { color: #f87171; font-size: 13px; }
+  .ok { color: #4ade80; font-size: 13px; }
+  .hidden { display: none !important; }
+  .btnrow { display: flex; gap: 8px; margin-top: 10px; }
+  .btnrow button { flex: 1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📱 SMS OTP Panel</h1>
+  <p class="sub">smscode.gg — শুধু চালু SIM দেখায়, OTP দাম সবচেয়ে কম</p>
+
+  <!-- Balance -->
+  <div class="card">
+    <div class="row">
+      <div class="grow">
+        <label>ব্যালেন্স / Balance</label>
+        <div class="bal-big" id="balUsd">$…</div>
+        <div class="bal-sub" id="balRp">…</div>
+      </div>
+      <button class="ghost" id="btnRefresh">↻ Refresh</button>
+    </div>
+    <div id="balMsg" class="muted" style="margin-top:6px"></div>
+  </div>
+
+  <!-- Active order -->
+  <div class="card hidden" id="activeCard">
+    <label>চলমান অর্ডার / Active order</label>
+    <div class="bignum" id="activePhone">—</div>
+    <div class="center muted" style="margin-bottom:6px">
+      <span id="activeStatus"></span> · মেয়াদ শেষ: <span class="timer" id="activeTimer">—</span>
+    </div>
+    <div id="otpBox" class="hidden">
+      <label style="text-align:center">OTP কোড / OTP code</label>
+      <div class="otp-big" id="otpCode">—</div>
+      <div class="center"><button class="ghost small" id="btnCopyOtp">📋 Copy OTP</button></div>
+    </div>
+    <div class="center" style="margin-top:8px">
+      <button class="ghost small" id="btnCopyNum">📋 Copy number</button>
+    </div>
+    <div class="btnrow">
+      <button class="ghost" id="btnResend">↻ আবার পাঠান</button>
+      <button class="green" id="btnFinish" disabled>✓ শেষ করুন</button>
+      <button class="danger" id="btnCancel">✕ বাতিল (ফেরত)</button>
+    </div>
+    <div id="activeMsg" style="margin-top:8px"></div>
+  </div>
+
+  <!-- Pickers -->
+  <div class="card">
+    <div class="field">
+      <label>সার্ভিস / Service</label>
+      <select id="selService"></select>
+    </div>
+    <div class="field">
+      <label>দেশ / Country</label>
+      <select id="selCountry"></select>
+    </div>
+    <label>কেনার নিয়ম / Buy policy</label>
+    <div class="seg">
+      <button id="polBest" class="on">★ Best success</button>
+      <button id="polCheap">Cheapest</button>
+    </div>
+    <div class="note">⚠️ সস্তা সিমে অনেক সময় OTP আসেই না। <b>Best success</b> দিলে কোড পাওয়ার সম্ভাবনা বেশি — দাম একটু বেশি হলেও।</div>
+  </div>
+
+  <!-- Products -->
+  <div class="card">
+    <label>চালু SIM — দাম কম থেকে বেশি / Active SIMs, cheapest first</label>
+    <div id="prodList"><div class="muted">লোড হচ্ছে…</div></div>
+  </div>
+
+  <!-- History -->
+  <div class="card">
+    <label>অর্ডার হিস্ট্রি / Order history (শেষ ২০)</label>
+    <div id="histList"><div class="muted">লোড হচ্ছে…</div></div>
+  </div>
+
+  <p class="muted center" style="font-size:12px">OTP না আসলে অর্ডার ২০ মিনিটে expire হয়। বাতিল করলে টাকা ফেরত আসে (২ মিনিট পর থেকে)।</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let fxRate = 18359;               // USD -> IDR, refreshed from API
+let policy = "best_success";
+let serviceId = 2, countryId = 61; // Telegram, Bangladesh
+let activeOrderId = null;
+let activeExpiresAt = null;
+let buying = false;
+
+const fmtUsd = n => "$" + Number(n).toFixed(4).replace(/0+$/, "").replace(/\.$/, ".0");
+const fmtRp = n => "Rp " + Math.round(n).toLocaleString("en-US");
+const money = p => fmtUsd(p.price.amount) + "  ·  " + fmtRp(p.price.canonical_amount ?? (Number(p.price.amount) * fxRate));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, opts) {
+  const r = await fetch("/api" + path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success === false) {
+    const e = new Error((j.error && j.error.message) || j.message || ("HTTP " + r.status));
+    e.status = r.status; e.body = j;
+    throw e;
+  }
+  return j;
+}
+
+async function loadFx() {
+  try {
+    const j = await api("/catalog/exchange-rate");
+    if (j.data && j.data.rate) fxRate = Number(j.data.rate);
+  } catch (e) { /* keep fallback rate */ }
+}
+
+async function loadBalance() {
+  try {
+    const j = await api("/balance");
+    const b = j.data.balance;
+    if (j.meta && j.meta.fx && j.meta.fx.rate) fxRate = Number(j.meta.fx.rate);
+    $("balUsd").textContent = "$" + Number(b.amount).toFixed(2);
+    $("balRp").textContent = fmtRp(b.canonical_amount) + "  ·  1 USD = " + fmtRp(fxRate);
+    $("balMsg").textContent = "";
+  } catch (e) {
+    $("balMsg").textContent = "ব্যালেন্স লোড হয়নি: " + e.message;
+    $("balMsg").className = "err";
+  }
+}
+
+async function loadServices() {
+  const j = await api("/catalog/services");
+  const list = (j.data || []).filter(s => s.active);
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  $("selService").innerHTML = list.map(s =>
+    `<option value="${s.id}" ${s.id === 2 ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  serviceId = 2;
+}
+
+async function loadCountries() {
+  const j = await api("/catalog/countries");
+  const list = (j.data || []).filter(c => c.active);
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  $("selCountry").innerHTML = list.map(c =>
+    `<option value="${c.id}" ${c.id === 61 ? "selected" : ""}>${esc(c.emoji || "")} ${esc(c.name)} ${esc(c.dial_code || "")}</option>`).join("");
+  countryId = 61;
+}
+
+async function loadProducts() {
+  $("prodList").innerHTML = '<div class="muted">লোড হচ্ছে…</div>';
+  try {
+    const j = await api(`/catalog/products?country_id=${countryId}&platform_id=${serviceId}&sort=price_asc&limit=100`);
+    // ONLY active SIMs with stock, cheapest first
+    const list = (j.data || [])
+      .filter(p => p.active === true && Number(p.available) > 0)
+      .sort((a, b) => Number(a.price.amount) - Number(b.price.amount));
+    if (!list.length) { $("prodList").innerHTML = '<div class="muted">এই সার্ভিস/দেশে কোনো চালু SIM নেই।</div>'; return; }
+    $("prodList").innerHTML = list.map((p, i) => `
+      <div class="prod">
+        <div class="grow">
+          <div class="pname">${esc(p.name)}${i === 0 ? '<span class="badge">Cheapest</span>' : ""}</div>
+          <div class="pmeta">${Number(p.available).toLocaleString("en-US")} টা available · ${esc(p.operator_name || "any operator")}</div>
+        </div>
+        <div class="pprice">${fmtUsd(p.price.amount)}<small>${fmtRp(p.price.canonical_amount ?? (Number(p.price.amount) * fxRate))}</small></div>
+        <button class="small" data-buy="${p.catalog_product_id}" data-price="${p.price.canonical_amount ?? Math.round(Number(p.price.amount) * fxRate)}">কিনুন</button>
+      </div>`).join("");
+    document.querySelectorAll("[data-buy]").forEach(btn =>
+      btn.addEventListener("click", () => buy(btn)));
+  } catch (e) {
+    $("prodList").innerHTML = '<div class="err">লোড হয়নি: ' + esc(e.message) + "</div>";
+  }
+}
+
+async function buy(btn) {
+  if (buying) return;
+  buying = true;
+  const orig = btn.textContent; btn.textContent = "…"; btn.disabled = true;
+  try {
+    const j = await api("/orders/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify({
+        catalog_product_id: Number(btn.dataset.buy),
+        policy: policy,
+        max_price: Number(btn.dataset.price),
+        quantity: 1
+      })
+    });
+    const o = j.data;
+    activeOrderId = o.id;
+    await loadBalance();
+    await refreshActive();
+    await loadHistory();
+  } catch (e) {
+    alert("কেনা যায়নি: " + e.message);
+  } finally {
+    buying = false; btn.textContent = orig; btn.disabled = false;
+  }
+}
+
+function chip(st) { return `<span class="chip c-${st}">${st}</span>`; }
+
+async function refreshActive() {
+  try {
+    const j = await api("/orders/active");
+    const act = (j.data || [])[0];
+    if (!act) {
+      $("activeCard").classList.add("hidden");
+      activeOrderId = null; activeExpiresAt = null;
+      return;
+    }
+    // detail call gives phone_number + otp_code (list does not)
+    const d = await api("/orders/" + act.id);
+    const o = d.data;
+    activeOrderId = o.id;
+    activeExpiresAt = o.expires_at;
+    $("activeCard").classList.remove("hidden");
+    $("activePhone").textContent = o.phone_number ? "+" + o.phone_number : "—";
+    $("activeStatus").innerHTML = chip(o.status) + (o.amount ? " · " + money({price: o.amount}) : "");
+    if (o.otp_code) {
+      $("otpBox").classList.remove("hidden");
+      $("otpCode").textContent = o.otp_code;
+    } else {
+      $("otpBox").classList.add("hidden");
+    }
+    $("btnFinish").disabled = !o.otp_code;
+    $("btnResend").disabled = !o.can_resend;
+    $("btnCancel").disabled = !o.can_cancel;
+    $("activeMsg").textContent = "";
+  } catch (e) {
+    $("activeMsg").textContent = "Active order লোড হয়নি: " + e.message;
+    $("activeMsg").className = "err";
+  }
+}
+
+function tickTimer() {
+  if (!activeExpiresAt) { $("activeTimer").textContent = "—"; return; }
+  const ms = new Date(activeExpiresAt) - Date.now();
+  if (ms <= 0) { $("activeTimer").textContent = "শেষ"; return; }
+  const m = Math.floor(ms / 60000), s = Math.floor(ms % 60000 / 1000);
+  $("activeTimer").textContent = m + ":" + String(s).padStart(2, "0");
+}
+
+async function loadHistory() {
+  try {
+    const j = await api("/orders?limit=20");
+    const list = j.data || [];
+    if (!list.length) { $("histList").innerHTML = '<div class="muted">কোনো অর্ডার নেই।</div>'; return; }
+    $("histList").innerHTML = list.map(o => `
+      <div class="hist">
+        <div class="row"><div class="grow"><b>+${esc(o.phone_number || "—")}</b> ${chip(o.status)}</div>
+        <div>${o.amount ? fmtUsd(o.amount.amount) + " · " + fmtRp(o.amount.canonical_amount) : ""}</div></div>
+        <div class="hmeta">#${o.id} · ${esc(new Date(o.created_at).toLocaleString())}${o.otp_code ? " · OTP: <b>" + esc(o.otp_code) + "</b>" : ""}${o.failed_reason ? " · " + esc(o.failed_reason) : ""}</div>
+      </div>`).join("");
+  } catch (e) {
+    $("histList").innerHTML = '<div class="err">হিস্ট্রি লোড হয়নি: ' + esc(e.message) + "</div>";
+  }
+}
+
+async function orderAction(path, body, okMsg) {
+  if (!activeOrderId) return;
+  try {
+    await api(path, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || { id: activeOrderId }) });
+    $("activeMsg").textContent = okMsg; $("activeMsg").className = "ok";
+    await loadBalance(); await refreshActive(); await loadHistory();
+  } catch (e) {
+    let msg = e.message;
+    if (e.status === 409 && JSON.stringify(e.body).includes("CANCEL_TOO_EARLY"))
+      msg = "এখনো ২ মিনিট হয়নি — ২ মিনিট পর বাতিল করা যাবে (তখন টাকা ফেরত আসবে)।";
+    $("activeMsg").textContent = msg; $("activeMsg").className = "err";
+  }
+}
+
+function copyText(t, btn, label) {
+  navigator.clipboard.writeText(t).then(() => {
+    const o = btn.textContent; btn.textContent = "✓ কপি হয়েছে"; setTimeout(() => btn.textContent = o, 1500);
+  });
+}
+
+$("btnRefresh").addEventListener("click", () => { loadBalance(); loadHistory(); });
+$("selService").addEventListener("change", e => { serviceId = Number(e.target.value); loadProducts(); });
+$("selCountry").addEventListener("change", e => { countryId = Number(e.target.value); loadProducts(); });
+$("polBest").addEventListener("click", () => { policy = "best_success"; $("polBest").classList.add("on"); $("polCheap").classList.remove("on"); });
+$("polCheap").addEventListener("click", () => { policy = "cheapest"; $("polCheap").classList.add("on"); $("polBest").classList.remove("on"); });
+$("btnCopyOtp").addEventListener("click", e => copyText($("otpCode").textContent, e.target));
+$("btnCopyNum").addEventListener("click", e => copyText($("activePhone").textContent.replace("+", ""), e.target));
+$("btnResend").addEventListener("click", () => orderAction("/orders/resend", null, "আবার পাঠানো হয়েছে।"));
+$("btnFinish").addEventListener("click", () => orderAction("/orders/finish", null, "অর্ডার শেষ হয়েছে।"));
+$("btnCancel").addEventListener("click", () => orderAction("/orders/cancel", null, "বাতিল হয়েছে — টাকা ফেরত আসবে।"));
+
+(async () => {
+  await loadFx();
+  await loadBalance();
+  await loadServices();
+  await loadCountries();
+  await loadProducts();
+  await refreshActive();
+  await loadHistory();
+  setInterval(refreshActive, 5000);
+  setInterval(tickTimer, 1000);
+  tickTimer();
+})();
+</script>
+</body>
+</html>
